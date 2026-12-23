@@ -13,11 +13,12 @@ import (
 
 // TagController wires REST routes to the gRPC TagService.
 //
-// Tags form a flat, global taxonomy shared across notes and
-// directories.  They carry no SpiceDB relations themselves; the
-// visibility of tagged notes/directories stays rooted in their own
-// relations.  Every write path forwards the calling user id so the
-// gRPC backend can run its permission checks.
+// Tags are linked to notes/directories in SpiceDB; visibility derives
+// from the linked entities' view permissions.  Get/List accept an
+// optional shelf_id filter and Update/Delete forward an optional
+// shelf_id so the backend can check shelf#edit.  Every write path
+// forwards the calling user id so the gRPC backend can run its
+// permission checks.
 type TagController struct {
 	TagService *proto.TagServiceClient
 }
@@ -48,6 +49,16 @@ func setTagGRPCError(c *gin.Context, err error, op string) {
 	utils.SetGinError(c, http.StatusInternalServerError, fmt.Errorf("failed to %s via gRPC service: %w", op, err))
 }
 
+// optionalTagShelfID returns the shelf_id query parameter as a pointer
+// suitable for proto optional string fields (nil when unset/empty).
+func optionalTagShelfID(c *gin.Context) *string {
+	shelfID := c.Query("shelf_id")
+	if shelfID == "" {
+		return nil
+	}
+	return &shelfID
+}
+
 // TagReply is the REST representation of a tag.
 type TagReply struct {
 	Id          string `json:"id"`
@@ -67,6 +78,8 @@ type DeleteTagReply struct {
 type CreateTagBody struct {
 	Slug        string `json:"slug" binding:"required" example:"engineering"`
 	DisplayName string `json:"display_name" binding:"required" example:"Engineering"`
+	// Shelf the tag belongs to. Can also be supplied as ?shelf_id=.
+	ShelfID *string `json:"shelf_id,omitempty" example:"0195f8f4-1167-7f89-b5ec-b40a8f08f4cb"`
 }
 
 // UpdateTagBody is the JSON body for updating a tag.
@@ -78,6 +91,8 @@ type CreateTagBody struct {
 type UpdateTagBody struct {
 	Slug        *string `json:"slug,omitempty" example:"engineering"`
 	DisplayName *string `json:"display_name,omitempty" example:"Engineering"`
+	// Optional shelf context for the shelf#edit permission check.
+	ShelfID *string `json:"shelf_id,omitempty" example:"0195f8f4-1167-7f89-b5ec-b40a8f08f4cb"`
 }
 
 // tagReplyFromProto converts a gRPC MinimalTag into the REST shape.
@@ -95,6 +110,7 @@ func tagReplyFromProto(tag *proto.MinimalTag) TagReply {
 // @Tags tags
 // @Accept json
 // @Produce json
+// @Param shelf_id query string false "Shelf the tag belongs to"
 // @Param payload body CreateTagBody true "Create tag request"
 // @Success 200 {object} TagReply
 // @Failure 400 {object} map[string]string
@@ -115,10 +131,15 @@ func (tc *TagController) CreateTag(c *gin.Context) {
 		return
 	}
 
+	shelfID := body.ShelfID
+	if shelfID == nil {
+		shelfID = optionalTagShelfID(c)
+	}
 	resp, err := (*tc.TagService).CreateTag(c, &proto.CreateTagRequest{
 		UserId:      user.ID,
 		Slug:        body.Slug,
 		DisplayName: body.DisplayName,
+		ShelfId:     shelfID,
 	})
 	if err != nil {
 		setTagGRPCError(c, err, "create tag")
@@ -135,8 +156,10 @@ func (tc *TagController) CreateTag(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path string true "Tag ID"
+// @Param shelf_id query string false "Optional shelf scope"
 // @Success 200 {object} TagReply
 // @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
 // @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /tags/{id} [get]
@@ -154,8 +177,9 @@ func (tc *TagController) GetTag(c *gin.Context) {
 	}
 
 	resp, err := (*tc.TagService).GetTag(c, &proto.GetTagRequest{
-		UserId: user.ID,
-		Id:     id,
+		UserId:  user.ID,
+		Id:      id,
+		ShelfId: optionalTagShelfID(c),
 	})
 	if err != nil {
 		setTagGRPCError(c, err, "fetch tag")
@@ -167,12 +191,14 @@ func (tc *TagController) GetTag(c *gin.Context) {
 
 // ListTags godoc
 // @Summary List tags
-// @Description Lists every tag via the gRPC service.
+// @Description Lists every tag visible to the caller via the gRPC service.
 // @Tags tags
 // @Accept json
 // @Produce json
+// @Param shelf_id query string false "Optional shelf scope"
 // @Success 200 {object} []TagReply
 // @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /tags [get]
 func (tc *TagController) ListTags(c *gin.Context) {
@@ -183,7 +209,8 @@ func (tc *TagController) ListTags(c *gin.Context) {
 	}
 
 	resp, err := (*tc.TagService).ListTags(c, &proto.ListTagsRequest{
-		UserId: user.ID,
+		UserId:  user.ID,
+		ShelfId: optionalTagShelfID(c),
 	})
 	if err != nil {
 		setTagGRPCError(c, err, "list tags")
@@ -205,6 +232,7 @@ func (tc *TagController) ListTags(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path string true "Tag ID"
+// @Param shelf_id query string false "Optional shelf context for shelf#edit"
 // @Param payload body UpdateTagBody true "Update tag request"
 // @Success 200 {object} TagReply
 // @Failure 400 {object} map[string]string
@@ -232,11 +260,16 @@ func (tc *TagController) UpdateTag(c *gin.Context) {
 		return
 	}
 
+	shelfID := body.ShelfID
+	if shelfID == nil {
+		shelfID = optionalTagShelfID(c)
+	}
 	resp, err := (*tc.TagService).UpdateTag(c, &proto.UpdateTagRequest{
 		UserId:      user.ID,
 		Id:          id,
 		Slug:        body.Slug,
 		DisplayName: body.DisplayName,
+		ShelfId:     shelfID,
 	})
 	if err != nil {
 		setTagGRPCError(c, err, "update tag")
@@ -254,6 +287,7 @@ func (tc *TagController) UpdateTag(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path string true "Tag ID"
+// @Param shelf_id query string false "Optional shelf context for shelf#edit"
 // @Success 200 {object} DeleteTagReply
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
@@ -273,8 +307,9 @@ func (tc *TagController) DeleteTag(c *gin.Context) {
 	}
 
 	resp, err := (*tc.TagService).DeleteTag(c, &proto.DeleteTagRequest{
-		UserId: user.ID,
-		Id:     id,
+		UserId:  user.ID,
+		Id:      id,
+		ShelfId: optionalTagShelfID(c),
 	})
 	if err != nil {
 		setTagGRPCError(c, err, "delete tag")

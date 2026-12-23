@@ -5409,7 +5409,7 @@ const docTemplate = `{
         },
         "/tags": {
             "get": {
-                "description": "Lists every tag via the gRPC service.",
+                "description": "Lists every tag visible to the caller via the gRPC service.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5420,6 +5420,14 @@ const docTemplate = `{
                     "tags"
                 ],
                 "summary": "List tags",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Optional shelf scope",
+                        "name": "shelf_id",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -5432,6 +5440,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -5463,6 +5480,12 @@ const docTemplate = `{
                 ],
                 "summary": "Create tag",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shelf the tag belongs to",
+                        "name": "shelf_id",
+                        "in": "query"
+                    },
                     {
                         "description": "Create tag request",
                         "name": "payload",
@@ -5539,6 +5562,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional shelf scope",
+                        "name": "shelf_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -5550,6 +5579,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -5596,6 +5634,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional shelf context for shelf#edit",
+                        "name": "shelf_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -5653,6 +5697,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional shelf context for shelf#edit",
+                        "name": "shelf_id",
+                        "in": "query"
                     },
                     {
                         "description": "Update tag request",
@@ -6393,6 +6443,11 @@ const docTemplate = `{
                 "display_name": {
                     "type": "string",
                     "example": "Engineering"
+                },
+                "shelf_id": {
+                    "description": "Shelf the tag belongs to. Can also be supplied as ?shelf_id=.",
+                    "type": "string",
+                    "example": "0195f8f4-1167-7f89-b5ec-b40a8f08f4cb"
                 },
                 "slug": {
                     "type": "string",
@@ -7788,6 +7843,11 @@ const docTemplate = `{
                 "display_name": {
                     "type": "string",
                     "example": "Engineering"
+                },
+                "shelf_id": {
+                    "description": "Optional shelf context for the shelf#edit permission check.",
+                    "type": "string",
+                    "example": "0195f8f4-1167-7f89-b5ec-b40a8f08f4cb"
                 },
                 "slug": {
                     "type": "string",

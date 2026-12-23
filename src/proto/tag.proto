@@ -17,15 +17,21 @@ message CreateTagRequest {
     string slug = 2;
     // human-readable label
     string display_name = 3;
+    // shelf the tag belongs to (required by the backend)
+    optional string shelf_id = 4;
 }
 
 message GetTagRequest {
     string user_id = 1;
     string id = 2;
+    // optional shelf filter; unset means any shelf the caller can see
+    optional string shelf_id = 3;
 }
 
 message ListTagsRequest {
     string user_id = 1;
+    // optional shelf filter; unset means all shelves the caller can see
+    optional string shelf_id = 2;
 }
 
 // Partially update a tag. Omitted optional fields are left unchanged.
@@ -34,11 +40,15 @@ message UpdateTagRequest {
     string id = 2;
     optional string slug = 3;
     optional string display_name = 4;
+    // optional shelf context for the shelf#edit permission check
+    optional string shelf_id = 5;
 }
 
 message DeleteTagRequest {
     string user_id = 1;
     string id = 2;
+    // optional shelf context for the shelf#edit permission check
+    optional string shelf_id = 3;
 }
 
 // ===== Responses ========================================================
@@ -59,9 +69,9 @@ message DeleteTagResponse {
 // ===== Service ==========================================================
 
 service TagService {
-    // CRUD for the global tag taxonomy. Tags carry no SpiceDB
-    // relations; visibility of tagged notes/directories stays rooted
-    // in their own relations.
+    // CRUD for tags.  Visibility is derived from SpiceDB
+    // ``tag#link@note|directory`` + ``link->view``; Get/List accept an
+    // optional shelf_id to scope results to one shelf.
     rpc CreateTag (CreateTagRequest) returns (TagResponse);
     rpc GetTag    (GetTagRequest)    returns (TagResponse);
     rpc ListTags  (ListTagsRequest)  returns (TagsResponse);
