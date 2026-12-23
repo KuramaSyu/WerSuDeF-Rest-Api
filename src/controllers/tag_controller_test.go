@@ -343,3 +343,113 @@ func TestDeleteTagPermissionDeniedReturns403(t *testing.T) {
 		t.Fatalf("expected status 403, got %d: %s", response.Code, response.Body.String())
 	}
 }
+
+func TestListTagsForwardsShelfIDQuery(t *testing.T) {
+	client := &mockTagServiceClient{}
+	client.listTags = func(ctx context.Context, in *proto.ListTagsRequest, opts ...grpc.CallOption) (*proto.TagsResponse, error) {
+		if in.GetShelfId() != "shelf-1" {
+			t.Fatalf("expected shelf_id shelf-1, got %q", in.GetShelfId())
+		}
+		return &proto.TagsResponse{}, nil
+	}
+
+	router := setupTagRouter(client)
+	request := httptest.NewRequest(http.MethodGet, "/api/tags?shelf_id=shelf-1", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestGetTagForwardsShelfIDQuery(t *testing.T) {
+	client := &mockTagServiceClient{}
+	client.getTag = func(ctx context.Context, in *proto.GetTagRequest, opts ...grpc.CallOption) (*proto.TagResponse, error) {
+		if in.GetShelfId() != "shelf-1" {
+			t.Fatalf("expected shelf_id shelf-1, got %q", in.GetShelfId())
+		}
+		return &proto.TagResponse{Tag: &proto.MinimalTag{Id: "0195f8f4-1167-7f89-b5ec-b40a8f08f4ca"}}, nil
+	}
+
+	router := setupTagRouter(client)
+	request := httptest.NewRequest(http.MethodGet, "/api/tags/0195f8f4-1167-7f89-b5ec-b40a8f08f4ca?shelf_id=shelf-1", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestUpdateTagForwardsShelfIDFromBodyAndQuery(t *testing.T) {
+	for name, url := range map[string]string{
+		"body":  "/api/tags/0195f8f4-1167-7f89-b5ec-b40a8f08f4ca",
+		"query": "/api/tags/0195f8f4-1167-7f89-b5ec-b40a8f08f4ca?shelf_id=shelf-1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &mockTagServiceClient{}
+			client.updateTag = func(ctx context.Context, in *proto.UpdateTagRequest, opts ...grpc.CallOption) (*proto.TagResponse, error) {
+				if in.GetShelfId() != "shelf-1" {
+					t.Fatalf("expected shelf_id shelf-1, got %q", in.GetShelfId())
+				}
+				return &proto.TagResponse{Tag: &proto.MinimalTag{Id: "0195f8f4-1167-7f89-b5ec-b40a8f08f4ca"}}, nil
+			}
+			router := setupTagRouter(client)
+			payload := map[string]any{"display_name": "Renamed"}
+			if name == "body" {
+				payload["shelf_id"] = "shelf-1"
+			}
+			body, _ := json.Marshal(payload)
+			request := httptest.NewRequest(http.MethodPatch, url, bytes.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("expected status 200, got %d: %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestDeleteTagForwardsShelfIDQuery(t *testing.T) {
+	client := &mockTagServiceClient{}
+	client.deleteTag = func(ctx context.Context, in *proto.DeleteTagRequest, opts ...grpc.CallOption) (*proto.DeleteTagResponse, error) {
+		if in.GetShelfId() != "shelf-1" {
+			t.Fatalf("expected shelf_id shelf-1, got %q", in.GetShelfId())
+		}
+		return &proto.DeleteTagResponse{Deleted: true}, nil
+	}
+
+	router := setupTagRouter(client)
+	request := httptest.NewRequest(http.MethodDelete, "/api/tags/0195f8f4-1167-7f89-b5ec-b40a8f08f4ca?shelf_id=shelf-1", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCreateTagForwardsShelfID(t *testing.T) {
+	client := &mockTagServiceClient{}
+	client.createTag = func(ctx context.Context, in *proto.CreateTagRequest, opts ...grpc.CallOption) (*proto.TagResponse, error) {
+		if in.GetShelfId() != "shelf-1" {
+			t.Fatalf("expected shelf_id shelf-1, got %q", in.GetShelfId())
+		}
+		return &proto.TagResponse{Tag: &proto.MinimalTag{Id: "tag-1"}}, nil
+	}
+
+	router := setupTagRouter(client)
+	body, _ := json.Marshal(map[string]any{
+		"slug": "engineering", "display_name": "Engineering", "shelf_id": "shelf-1",
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/tags", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", response.Code, response.Body.String())
+	}
+}
